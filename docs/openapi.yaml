@@ -1,0 +1,138 @@
+openapi: 3.0.3
+info:
+  title: UniFace External API
+  description: >
+    External-facing endpoints of the UniFace multimodal biometric
+    identification system (МСБИ). Internal endpoints (web UI, AJAX
+    dashboard polling) are not part of this contract. Language: English,
+    per project specification section 3.2 ("Лингвистическое обеспечение").
+  version: "0.7.0"
+servers:
+  - url: https://{host}
+    variables:
+      host:
+        default: localhost:8000
+
+paths:
+  /api/decisions/stream/:
+    get:
+      summary: Real-time stream of access decisions (SSE)
+      description: >
+        Server-Sent Events stream of admission decisions (FR-17/FR-18) for
+        a trusted external security system. Each event's `data` field is a
+        JSON object matching the AccessDecision schema. Requires a
+        bearer token issued to the external system (ApiToken model);
+        firewalling to trusted source IPs only (SR-8) is a deployment
+        concern, not enforced by this endpoint itself.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: room_id
+          in: query
+          required: false
+          schema:
+            type: integer
+          description: Restrict the stream to a single room's decisions.
+      responses:
+        '200':
+          description: text/event-stream of AccessDecision events.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          description: Missing or invalid bearer token.
+
+  /api/heart-rate/ingest/:
+    post:
+      summary: Ingest heart rate samples from a registered wearable device
+      description: >
+        Accepts BPM samples forwarded from a subject's wearable (e.g. via
+        an Apple Shortcuts automation reading Apple Health data). Auth is a
+        per-device bearer token (Device model), which also determines
+        whose reading it is — there is no session/cookie auth on this path.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/HeartRateSample'
+                - type: array
+                  items:
+                    $ref: '#/components/schemas/HeartRateSample'
+                - type: object
+                  properties:
+                    samples:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/HeartRateSample'
+      responses:
+        '200':
+          description: Number of samples stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  saved:
+                    type: integer
+        '401':
+          description: Missing or invalid device token.
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    HeartRateSample:
+      type: object
+      required: [bpm, recorded_at]
+      properties:
+        bpm:
+          type: integer
+        recorded_at:
+          type: string
+          format: date-time
+    AccessDecision:
+      type: object
+      description: JSON contract per project specification section 3.2 ("Формат предложения").
+      properties:
+        subject_id:
+          type: string
+          nullable: true
+          description: Pseudonymous subject identifier (UUID), not a database primary key (SR-4).
+        timestamp:
+          type: string
+          format: date-time
+        decision:
+          type: string
+          enum: ["допуск", "отказ"]
+        score_id:
+          type: number
+          format: float
+        confidence_score:
+          type: number
+          format: float
+        channel_contribution:
+          type: object
+          properties:
+            face:
+              type: number
+            gait:
+              type: number
+        state_category:
+          type: string
+          enum: ["норма", "аномальное", ""]
+        components:
+          type: object
+          properties:
+            physio_score:
+              type: number
+            affect_score:
+              type: number
+            kinematic_score:
+              type: number

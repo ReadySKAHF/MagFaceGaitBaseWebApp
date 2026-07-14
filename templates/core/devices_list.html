@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Устройства – UniFace{% endblock %}
+{% block nav_devices %}active{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Устройства</h1>
+  <a href="{% url 'device_add' %}" class="btn btn-primary">Добавить</a>
+</div>
+
+{% if devices %}
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Название</th>
+      <th>Человек</th>
+      <th>Токен</th>
+      <th>Статус</th>
+      <th>Действия</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for device in devices %}
+    <tr>
+      <td>{{ device.name }}</td>
+      <td>{{ device.person.full_name }}</td>
+      <td><code class="source-code" title="Bearer-токен для заголовка Authorization">{{ device.token }}</code></td>
+      <td>
+        {% if device.is_active %}
+        <span class="badge badge-active">Активно</span>
+        {% else %}
+        <span class="badge badge-inactive">Отключено</span>
+        {% endif %}
+      </td>
+      <td class="actions-cell">
+        <a href="{% url 'device_edit' device.pk %}" class="btn btn-secondary btn-sm">Изменить</a>
+        <form method="post" action="{% url 'device_delete' device.pk %}" style="display:inline" onsubmit="return confirm('Удалить «{{ device.name|escapejs }}»? Токен перестанет работать.')">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger btn-sm">Удалить</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty-state">
+  <p>Нет ни одного устройства. <a href="{% url 'device_add' %}">Добавить первое</a></p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,594 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ title }} – UniFace{% endblock %}
+{% block nav_persons %}active{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">{{ title }}</h1>
+  <a href="{% url 'persons_list' %}" class="btn btn-secondary">Назад</a>
+</div>
+
+<div class="form-card card">
+  <form method="post" id="person-form">
+    {% csrf_token %}
+    <div class="form-grid">
+      {% for field in form %}
+      <div class="form-group{% if field.name == 'full_name' or field.name == 'notes' %} form-group-full{% endif %}">
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.errors %}
+          <div class="field-error">{{ field.errors.0 }}</div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Сохранить</button>
+    </div>
+  </form>
+</div>
+
+{% if person %}
+<div class="section-header">
+  <h2 class="section-title">Фотографии ({{ photos|length }} из {{ MIN_PHOTOS_RECOMMENDED }} рекомендуемых)</h2>
+</div>
+<div class="card photos-card">
+  <div class="dropzone" id="photo-dropzone">
+    <input type="file" id="photo-file-input" accept="image/*" multiple hidden>
+    <p class="dropzone-text">Перетащите фото сюда или выберите файл</p>
+    <div class="dropzone-actions">
+      <button type="button" class="btn btn-secondary" id="btn-choose-file">Выбрать файл</button>
+    </div>
+  </div>
+  <button type="button" class="btn btn-primary btn-block" id="btn-open-webcam-modal">Снять фото</button>
+  <div id="photo-upload-status" class="capture-status"></div>
+  <div class="photo-grid" id="photo-grid">
+    {% for photo in photos %}
+    <div class="photo-item" id="photo-{{ photo.pk }}">
+      <img src="{{ photo.image.url }}" alt="Фото {{ photo.pk }}">
+      {% if not photo.embedding %}
+      <div class="photo-badge photo-badge-warn">Без эмбеддинга</div>
+      {% endif %}
+      <form method="post" action="{% url 'photo_delete' photo.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="photo-delete" title="Удалить" aria-label="Удалить фото">&times;</button>
+      </form>
+    </div>
+    {% empty %}
+    <p class="empty-hint" id="photo-empty-hint">Нет фотографий</p>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="modal-overlay" id="webcam-modal-overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="webcam-modal-title">
+    <div class="modal-header">
+      <h3 class="modal-title" id="webcam-modal-title">Снять фото с вебкамеры</h3>
+      <button type="button" class="modal-close" id="webcam-modal-close" aria-label="Закрыть">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="webcam-modal-media">
+        <video id="webcam-video" autoplay playsinline></video>
+        <canvas id="webcam-canvas" hidden></canvas>
+        <img id="webcam-captured-img" alt="Снимок" hidden>
+      </div>
+      <div class="webcam-actions">
+        <label class="form-switch">
+          <input type="checkbox" id="cam-toggle">
+          <span class="form-switch-track"><span class="form-switch-thumb"></span></span>
+          <span class="form-switch-label">Камера</span>
+        </label>
+        <button type="button" class="btn btn-primary" id="btn-capture" disabled>Снять фото</button>
+        <button type="button" class="btn btn-secondary" id="btn-retake" hidden>Переснять</button>
+        <button type="button" class="btn btn-primary" id="btn-save-photo" hidden>Сохранить</button>
+      </div>
+      <div id="capture-status" class="capture-status"></div>
+    </div>
+  </div>
+</div>
+
+<div class="section-header">
+  <h2 class="section-title">Эталон походки ({{ gait_templates|length }} из {{ MIN_GAIT_PASSES }})</h2>
+</div>
+<div class="card gait-card">
+  {% if gait_cameras %}
+  <div class="gait-actions">
+    <button type="button" class="btn btn-primary" id="btn-open-gait-modal">Записать проход</button>
+  </div>
+  {% else %}
+  <p class="empty-hint">Нет активных камер в режиме «Походка» – <a href="{% url 'camera_add' %}">добавить камеру</a>.</p>
+  {% endif %}
+  <div class="gait-pass-list" id="gait-pass-list">
+    {% for gt in gait_templates %}
+    <div class="gait-pass-item" id="gait-pass-{{ gt.pk }}">
+      <span>Проход {{ forloop.revcounter }} – уверенность {{ gt.confidence|floatformat:2 }}</span>
+      <form method="post" action="{% url 'gait_template_delete' gt.pk %}" onsubmit="return confirm('Удалить этот проход?')">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger btn-sm">Удалить</button>
+      </form>
+    </div>
+    {% empty %}
+    <p class="empty-hint" id="gait-pass-empty-hint">Проходов ещё нет</p>
+    {% endfor %}
+  </div>
+</div>
+
+{% if gait_cameras %}
+<div class="modal-overlay" id="gait-modal-overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="gait-modal-title">
+    <div class="modal-header">
+      <h3 class="modal-title" id="gait-modal-title">Запись прохода походки</h3>
+      <button type="button" class="modal-close" id="gait-modal-close" aria-label="Закрыть">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="gait-actions">
+        <select class="form-input" id="gait-camera-select">
+          {% for cam in gait_cameras %}
+          <option value="{{ cam.pk }}" data-stream="{% url 'mjpeg_stream' cam.pk %}">{{ cam.name }} ({{ cam.room.name }})</option>
+          {% endfor %}
+        </select>
+        <button type="button" class="btn btn-primary" id="btn-gait-capture">Записать проход</button>
+      </div>
+      <p class="field-hint">Человек должен пройти перед выбранной камерой во время записи (~{{ GAIT_CAPTURE_SECONDS }} сек).</p>
+      <div class="capture-preview" id="gait-preview" style="display:none">
+        <img id="gait-preview-img" class="stream-img" alt="Просмотр камеры походки">
+        <div class="capture-progress"><div class="capture-progress-bar" id="gait-progress-bar"></div></div>
+      </div>
+      <div id="gait-capture-status" class="capture-status"></div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="section-header">
+  <h2 class="section-title">Индивидуальная норма ПФС</h2>
+</div>
+<div class="card norm-card">
+  {% if norm_rooms %}
+  <div class="gait-actions">
+    <button type="button" class="btn btn-primary" id="btn-open-norm-modal">Записать норму</button>
+  </div>
+  {% else %}
+  <p class="empty-hint">Нет комнат с активными камерами.</p>
+  {% endif %}
+  <div id="norm-status-line">
+    {% if individual_norm %}
+    <p class="field-hint">Записана {{ individual_norm.updated_at|date:"d.m.Y H:i" }}, {{ individual_norm.sample_count }} сэмплов.</p>
+    {% else %}
+    <p class="empty-hint">Норма ещё не записана.</p>
+    {% endif %}
+  </div>
+</div>
+
+{% if norm_rooms %}
+<div class="modal-overlay" id="norm-modal-overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="norm-modal-title">
+    <div class="modal-header">
+      <h3 class="modal-title" id="norm-modal-title">Запись индивидуальной нормы ПФС</h3>
+      <button type="button" class="modal-close" id="norm-modal-close" aria-label="Закрыть">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="gait-actions">
+        <select class="form-input" id="norm-room-select">
+          {% for room in norm_rooms %}
+          <option value="{{ room.pk }}"
+            data-face-stream="{% if room.face_camera_id %}{% url 'mjpeg_stream' room.face_camera_id %}{% endif %}"
+            data-gait-stream="{% if room.gait_camera_id %}{% url 'mjpeg_stream' room.gait_camera_id %}{% endif %}">{{ room.name }}</option>
+          {% endfor %}
+        </select>
+        <button type="button" class="btn btn-primary" id="btn-norm-capture">Записать норму</button>
+      </div>
+      <p class="field-hint">Человек должен спокойно постоять/пройти перед камерами комнаты во время записи (~{{ NORM_CAPTURE_TOTAL_SECONDS }} сек).</p>
+      <div class="capture-preview" id="norm-preview" style="display:none">
+        <div class="capture-preview-videos">
+          <div class="capture-preview-video" id="norm-preview-face-wrap">
+            <span class="capture-preview-label">Лицо</span>
+            <img id="norm-preview-face" class="stream-img" alt="Просмотр камеры лица">
+          </div>
+          <div class="capture-preview-video" id="norm-preview-gait-wrap">
+            <span class="capture-preview-label">Походка</span>
+            <img id="norm-preview-gait" class="stream-img" alt="Просмотр камеры походки">
+          </div>
+        </div>
+        <div class="capture-progress"><div class="capture-progress-bar" id="norm-progress-bar"></div></div>
+      </div>
+      <div id="norm-capture-status" class="capture-status"></div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if person %}
+<script>
+(function () {
+  function setupModal(overlayId, openBtnId, closeBtnId, onClose) {
+    var overlay = document.getElementById(overlayId);
+    if (!overlay) return null;
+    var openBtn = document.getElementById(openBtnId);
+    var closeBtn = document.getElementById(closeBtnId);
+
+    function open() { overlay.hidden = false; }
+    function close() {
+      overlay.hidden = true;
+      if (onClose) onClose();
+    }
+
+    if (openBtn) openBtn.addEventListener('click', open);
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay) close();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !overlay.hidden) close();
+    });
+    return { open: open, close: close };
+  }
+  window.__setupModal = setupModal;
+})();
+
+(function () {
+  var dropzone = document.getElementById('photo-dropzone');
+  var fileInput = document.getElementById('photo-file-input');
+  var chooseBtn = document.getElementById('btn-choose-file');
+  var uploadStatus = document.getElementById('photo-upload-status');
+  var grid = document.getElementById('photo-grid');
+
+  function appendPhoto(data) {
+    var emptyHint = document.getElementById('photo-empty-hint');
+    if (emptyHint) emptyHint.remove();
+    var item = document.createElement('div');
+    item.className = 'photo-item';
+    item.id = 'photo-' + data.id;
+    item.innerHTML = '<img src="' + data.url + '" alt="Фото">' +
+      (data.has_embedding ? '' : '<div class="photo-badge photo-badge-warn">Без эмбеддинга</div>') +
+      '<form method="post" action="/photos/' + data.id + '/delete/"><input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}"><button type="submit" class="photo-delete" title="Удалить" aria-label="Удалить фото">&times;</button></form>';
+    grid.insertBefore(item, grid.firstChild);
+  }
+  window.__appendPhoto = appendPhoto;
+
+  function uploadFiles(files) {
+    if (!files || !files.length) return;
+    var formData = new FormData();
+    for (var i = 0; i < files.length; i++) formData.append('photos', files[i]);
+    uploadStatus.textContent = 'Загрузка...';
+
+    fetch('{% url "photo_upload" person.pk %}', {
+      method: 'POST',
+      headers: { 'X-CSRFToken': '{{ csrf_token }}' },
+      body: formData,
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      uploadStatus.textContent = '';
+      if (data.error) {
+        showToast(data.error, 'error');
+        return;
+      }
+      (data.photos || []).forEach(appendPhoto);
+      if (data.photos && data.photos.length) {
+        showToast('Добавлено фото: ' + data.photos.length, 'success');
+      }
+      (data.errors || []).forEach(function (msg) { showToast(msg, 'error'); });
+    })
+    .catch(function (e) {
+      uploadStatus.textContent = '';
+      showToast('Ошибка: ' + e.message, 'error');
+    });
+  }
+
+  dropzone.addEventListener('click', function () { fileInput.click(); });
+  chooseBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    fileInput.click();
+  });
+  fileInput.addEventListener('change', function () {
+    uploadFiles(fileInput.files);
+    fileInput.value = '';
+  });
+
+  ['dragenter', 'dragover'].forEach(function (evt) {
+    dropzone.addEventListener(evt, function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      dropzone.classList.add('dropzone-dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach(function (evt) {
+    dropzone.addEventListener(evt, function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      dropzone.classList.remove('dropzone-dragover');
+    });
+  });
+  dropzone.addEventListener('drop', function (e) {
+    uploadFiles(e.dataTransfer.files);
+  });
+})();
+
+(function () {
+  var video = document.getElementById('webcam-video');
+  var canvas = document.getElementById('webcam-canvas');
+  var capturedImg = document.getElementById('webcam-captured-img');
+  var camToggle = document.getElementById('cam-toggle');
+  var btnCapture = document.getElementById('btn-capture');
+  var btnRetake = document.getElementById('btn-retake');
+  var btnSave = document.getElementById('btn-save-photo');
+  var status = document.getElementById('capture-status');
+  var stream = null;
+  var capturedDataUrl = null;
+
+  function stopStream() {
+    if (stream) {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      stream = null;
+    }
+    video.srcObject = null;
+    camToggle.checked = false;
+    btnCapture.disabled = true;
+  }
+
+  function resetView() {
+    capturedDataUrl = null;
+    video.hidden = false;
+    capturedImg.hidden = true;
+    btnCapture.hidden = false;
+    btnRetake.hidden = true;
+    btnSave.hidden = true;
+    btnCapture.disabled = !stream;
+    status.textContent = '';
+  }
+
+  var modal = window.__setupModal('webcam-modal-overlay', 'btn-open-webcam-modal', 'webcam-modal-close', function () {
+    stopStream();
+    resetView();
+  });
+
+  camToggle.addEventListener('change', function () {
+    if (camToggle.checked) {
+      navigator.mediaDevices.getUserMedia({ video: true }).then(function (s) {
+        stream = s;
+        video.srcObject = s;
+        btnCapture.disabled = false;
+      }).catch(function (e) {
+        showToast('Ошибка доступа к камере: ' + e.message, 'error');
+        camToggle.checked = false;
+      });
+    } else {
+      stopStream();
+      resetView();
+    }
+  });
+
+  btnCapture.addEventListener('click', function () {
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    capturedDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    capturedImg.src = capturedDataUrl;
+
+    video.hidden = true;
+    capturedImg.hidden = false;
+    btnCapture.hidden = true;
+    btnRetake.hidden = false;
+    btnSave.hidden = false;
+  });
+
+  btnRetake.addEventListener('click', function () {
+    capturedDataUrl = null;
+    video.hidden = false;
+    capturedImg.hidden = true;
+    btnCapture.hidden = false;
+    btnRetake.hidden = true;
+    btnSave.hidden = true;
+  });
+
+  btnSave.addEventListener('click', function () {
+    if (!capturedDataUrl) return;
+    btnSave.disabled = true;
+    btnRetake.disabled = true;
+    status.textContent = 'Сохранение...';
+
+    fetch('{% url "webcam_capture" person.pk %}', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': '{{ csrf_token }}',
+      },
+      body: JSON.stringify({ image: capturedDataUrl }),
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      status.textContent = '';
+      if (data.error) {
+        showToast(data.error, 'error');
+        return;
+      }
+      window.__appendPhoto(data);
+      showToast('Фото добавлено', 'success');
+      stopStream();
+      resetView();
+      modal.close();
+    })
+    .catch(function (e) {
+      status.textContent = '';
+      showToast('Ошибка: ' + e.message, 'error');
+    })
+    .finally(function () {
+      btnSave.disabled = false;
+      btnRetake.disabled = false;
+    });
+  });
+})();
+
+(function () {
+  var btn = document.getElementById('btn-gait-capture');
+  if (!btn) return;
+  var select = document.getElementById('gait-camera-select');
+  var status = document.getElementById('gait-capture-status');
+  var list = document.getElementById('gait-pass-list');
+  var preview = document.getElementById('gait-preview');
+  var previewImg = document.getElementById('gait-preview-img');
+  var progressBar = document.getElementById('gait-progress-bar');
+  var totalSeconds = {{ GAIT_CAPTURE_SECONDS }};
+  var progressTimer = null;
+
+  window.__setupModal('gait-modal-overlay', 'btn-open-gait-modal', 'gait-modal-close');
+
+  function startPreview() {
+    var opt = select.options[select.selectedIndex];
+    var streamUrl = opt.getAttribute('data-stream');
+    previewImg.src = streamUrl + '?recognize=0&t=' + Date.now();
+    preview.style.display = '';
+    progressBar.style.width = '0%';
+
+    var startTime = Date.now();
+    progressTimer = setInterval(function () {
+      var elapsed = (Date.now() - startTime) / 1000;
+      var pct = Math.min(100, (elapsed / totalSeconds) * 100);
+      progressBar.style.width = pct + '%';
+      var remaining = Math.max(0, Math.ceil(totalSeconds - elapsed));
+      status.textContent = 'Запись прохода... пройдите перед камерой (осталось ' + remaining + ' сек).';
+    }, 200);
+  }
+
+  function stopPreview() {
+    if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+    preview.style.display = 'none';
+    previewImg.src = '';
+  }
+
+  btn.addEventListener('click', function () {
+    btn.disabled = true;
+    startPreview();
+
+    fetch('{% url "gait_capture" person.pk %}', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': '{{ csrf_token }}',
+      },
+      body: JSON.stringify({ camera_id: select.value }),
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      status.textContent = '';
+      if (data.error) {
+        showToast(data.error, 'error');
+        return;
+      }
+      var emptyHint = document.getElementById('gait-pass-empty-hint');
+      if (emptyHint) emptyHint.remove();
+      var item = document.createElement('div');
+      item.className = 'gait-pass-item';
+      item.id = 'gait-pass-' + data.id;
+      item.innerHTML = '<span>Проход – уверенность ' + data.confidence + '</span>' +
+        '<form method="post" action="/gait-templates/' + data.id + '/delete/" onsubmit="return confirm(\'Удалить этот проход?\')">' +
+        '<input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">' +
+        '<button type="submit" class="btn btn-danger btn-sm">Удалить</button></form>';
+      list.insertBefore(item, list.firstChild);
+      showToast('Проход записан (' + data.pass_count + ' из {{ MIN_GAIT_PASSES }})', 'success');
+    })
+    .catch(function (e) {
+      status.textContent = '';
+      showToast('Ошибка: ' + e.message, 'error');
+    })
+    .finally(function () {
+      btn.disabled = false;
+      stopPreview();
+    });
+  });
+})();
+
+(function () {
+  var btn = document.getElementById('btn-norm-capture');
+  if (!btn) return;
+  var select = document.getElementById('norm-room-select');
+  var status = document.getElementById('norm-capture-status');
+  var statusLine = document.getElementById('norm-status-line');
+  var preview = document.getElementById('norm-preview');
+  var faceWrap = document.getElementById('norm-preview-face-wrap');
+  var gaitWrap = document.getElementById('norm-preview-gait-wrap');
+  var faceImg = document.getElementById('norm-preview-face');
+  var gaitImg = document.getElementById('norm-preview-gait');
+  var progressBar = document.getElementById('norm-progress-bar');
+  var tickSeconds = {{ NORM_CAPTURE_TICK_SECONDS }};
+  var tickCount = {{ NORM_CAPTURE_TICKS }};
+  var totalSeconds = tickSeconds * tickCount;
+  var progressTimer = null;
+
+  window.__setupModal('norm-modal-overlay', 'btn-open-norm-modal', 'norm-modal-close');
+
+  function startPreview() {
+    var opt = select.options[select.selectedIndex];
+    var faceStream = opt.getAttribute('data-face-stream');
+    var gaitStream = opt.getAttribute('data-gait-stream');
+
+    faceWrap.style.display = faceStream ? '' : 'none';
+    if (faceStream) faceImg.src = faceStream + '?recognize=0&t=' + Date.now();
+
+    gaitWrap.style.display = gaitStream ? '' : 'none';
+    if (gaitStream) gaitImg.src = gaitStream + '?recognize=0&t=' + Date.now();
+
+    preview.style.display = '';
+    progressBar.style.width = '0%';
+
+    var startTime = Date.now();
+    progressTimer = setInterval(function () {
+      var elapsed = (Date.now() - startTime) / 1000;
+      var pct = Math.min(100, (elapsed / totalSeconds) * 100);
+      progressBar.style.width = pct + '%';
+      var remaining = Math.max(0, Math.ceil(totalSeconds - elapsed));
+      var tick = Math.min(tickCount, Math.floor(elapsed / tickSeconds) + 1);
+      status.textContent = 'Запись нормы... постойте/пройдите перед камерами (тик ' + tick + ' из ' + tickCount + ', осталось ' + remaining + ' сек).';
+    }, 200);
+  }
+
+  function stopPreview() {
+    if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+    preview.style.display = 'none';
+    faceImg.src = '';
+    gaitImg.src = '';
+  }
+
+  btn.addEventListener('click', function () {
+    btn.disabled = true;
+    startPreview();
+
+    fetch('{% url "norm_capture" person.pk %}', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': '{{ csrf_token }}',
+      },
+      body: JSON.stringify({ room_id: select.value }),
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      status.textContent = '';
+      if (data.error) {
+        showToast(data.error, 'error');
+        return;
+      }
+      statusLine.innerHTML = '<p class="field-hint">Норма записана: ' + data.sample_count + ' сэмплов (' +
+        data.affect_samples + ' лицо, ' + data.kinematic_samples + ' походка).</p>';
+      showToast('Норма ПФС записана', 'success');
+    })
+    .catch(function (e) {
+      status.textContent = '';
+      showToast('Ошибка: ' + e.message, 'error');
+    })
+    .finally(function () {
+      btn.disabled = false;
+      stopPreview();
+    });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

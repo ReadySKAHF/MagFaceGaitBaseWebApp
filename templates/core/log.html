@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% load authz_tags %}
+{% block title %}История – UniFace{% endblock %}
+{% block nav_log %}active{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">История распознаваний</h1>
+</div>
+
+<div class="card filter-card">
+  <form method="get" class="filter-form">
+    {% for field in form %}
+    <div class="filter-group">
+      <label class="form-label">{{ field.label }}</label>
+      {{ field }}
+    </div>
+    {% endfor %}
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary btn-sm">Применить</button>
+      <a href="{% url 'log_list' %}" class="btn btn-secondary btn-sm">Сбросить</a>
+    </div>
+  </form>
+</div>
+
+<div class="modality-tables">
+  <div class="card modality-card modality-face">
+    <div class="modality-card-header">
+      <span>Лицо</span>
+    </div>
+    <div class="modality-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Время</th>
+            {% if user|is_admin %}<th>Снимок</th>{% endif %}
+            <th>Человек</th>
+            {% if user|is_admin %}<th>Факультет</th><th>Группа</th>{% endif %}
+            <th>Камера</th>
+            <th>Score</th>
+            <th>Решение</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in page %}
+          <tr class="log-row log-row-{{ log.is_known|yesno:'known,unknown' }}">
+            <td>{{ log.timestamp|date:"d.m.Y H:i:s" }}</td>
+            {% if user|is_admin %}
+            <td>
+              {% if log.snapshot %}
+              <img src="{{ log.snapshot.url }}" class="log-thumb" alt="">
+              {% endif %}
+            </td>
+            {% endif %}
+            <td>
+              {% if log.person %}
+                {% if user|is_admin %}{{ log.person.full_name }}{% else %}{{ log.person.subject_uid }}{% endif %}
+              {% else %}
+                <span class="unknown-label">Неизвестный</span>
+              {% endif %}
+            </td>
+            {% if user|is_admin %}
+            <td>{{ log.person.faculty|default:'' }}</td>
+            <td>{{ log.person.group_number|default:'' }}</td>
+            {% endif %}
+            <td>{{ log.camera.name|default:'–' }}</td>
+            <td>{{ log.similarity_score|floatformat:2 }}</td>
+            <td>
+              {% if log.decision == 'допуск' %}
+              <span class="badge badge-active">Допуск</span>
+              {% elif log.decision == 'отказ' %}
+              <span class="badge badge-danger">Отказ</span>
+              {% else %}–{% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="{% if user|is_admin %}7{% else %}4{% endif %}" class="empty-hint">Нет записей</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card modality-card modality-gait">
+    <div class="modality-card-header">
+      <span>Походка</span>
+    </div>
+    <div class="modality-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Время</th>
+            <th>Камера</th>
+            <th>Риск</th>
+            <th>Кинематика</th>
+            <th>Состояние</th>
+            <th>Опасность</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in page %}
+          <tr class="log-row log-row-{% if log.is_dangerous %}dangerous{% else %}known{% endif %}">
+            <td>{{ log.timestamp|date:"d.m.Y H:i:s" }}</td>
+            <td>{{ log.camera.name|default:'–' }}</td>
+            <td>{{ log.risk_score|floatformat:2 }}</td>
+            <td>{{ log.pfs_components.kinematic_score|default:'–'|floatformat:2 }}</td>
+            <td>
+              {% if log.state_category == 'аномальное' %}
+              <span class="badge badge-danger">Аномальное</span>
+              {% elif log.state_category == 'норма' %}
+              <span class="badge badge-active">Норма</span>
+              {% else %}–{% endif %}
+            </td>
+            <td>
+              {% if log.is_dangerous %}
+              <span class="badge badge-danger">Опасно ({{ log.risk_score|floatformat:2 }})</span>
+              {% else %}
+              <span class="badge badge-active">Норма ({{ log.risk_score|floatformat:2 }})</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="empty-hint">Нет записей</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% if page.has_other_pages %}
+<div class="pagination">
+  {% if page.has_previous %}
+  <a href="?{% for k,v in request.GET.items %}{% if k != 'page' %}{{ k }}={{ v }}&{% endif %}{% endfor %}page={{ page.previous_page_number }}" class="btn btn-secondary btn-sm">Назад</a>
+  {% endif %}
+  <span class="page-info">Стр. {{ page.number }} из {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}
+  <a href="?{% for k,v in request.GET.items %}{% if k != 'page' %}{{ k }}={{ v }}&{% endif %}{% endfor %}page={{ page.next_page_number }}" class="btn btn-secondary btn-sm">Вперёд</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

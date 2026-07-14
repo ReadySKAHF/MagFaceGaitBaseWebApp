@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} – UniFace{% endblock %}
+{% block nav_cameras %}active{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">{{ title }}</h1>
+  <a href="{% url 'cameras_list' %}" class="btn btn-secondary">Назад</a>
+</div>
+
+<div class="form-card card">
+  <form method="post" id="camera-form">
+    {% csrf_token %}
+    <div class="form-grid">
+      {% for field in form %}
+      {% if field.field.widget.input_type == 'checkbox' %}
+      <div class="form-group form-group-switch">
+        <label class="form-switch" for="{{ field.id_for_label }}">
+          {{ field }}
+          <span class="form-switch-track"><span class="form-switch-thumb"></span></span>
+          <span class="form-switch-label">{{ field.label }}</span>
+        </label>
+        {% if field.help_text %}<div class="field-hint">{{ field.help_text }}</div>{% endif %}
+        {% if field.errors %}<div class="field-error">{{ field.errors.0 }}</div>{% endif %}
+      </div>
+      {% else %}
+      <div class="form-group">
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<div class="field-hint">{{ field.help_text }}</div>{% endif %}
+        {% if field.errors %}<div class="field-error">{{ field.errors.0 }}</div>{% endif %}
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Сохранить</button>
+      {% if camera %}
+      <button type="button" class="btn btn-secondary" id="btn-test">Проверить подключение</button>
+      {% endif %}
+    </div>
+  </form>
+  <div id="test-result" class="test-result" style="display:none"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if camera %}
+<script>
+document.getElementById('btn-test').addEventListener('click', function () {
+  var btn = this;
+  var result = document.getElementById('test-result');
+  btn.disabled = true;
+  btn.textContent = 'Проверка...';
+  result.style.display = 'none';
+
+  fetch('{% url "camera_test" camera.pk %}')
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      result.style.display = 'block';
+      result.className = 'test-result ' + (data.ok ? 'test-ok' : 'test-fail');
+      result.textContent = data.message;
+    })
+    .catch(function (e) {
+      result.style.display = 'block';
+      result.className = 'test-result test-fail';
+      result.textContent = 'Ошибка запроса: ' + e.message;
+    })
+    .finally(function () {
+      btn.disabled = false;
+      btn.textContent = 'Проверить подключение';
+    });
+});
+</script>
+{% endif %}
+{% endblock %}

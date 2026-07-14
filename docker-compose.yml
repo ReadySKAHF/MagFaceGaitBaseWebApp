@@ -1,0 +1,31 @@
+# Dev/deploy-заготовка БД по ТЗ (п.3.2 «Контейнеризация и оркестрация»):
+# PostgreSQL + pgvector + pgcrypto + pgaudit одной командой. Полноценная
+# оркестрация сервисов распознавания/API-шлюза/веб-интерфейса — задел на
+# будущее (Фаза 11 плана), сейчас только БД, т.к. native postgres 17/18 на
+# машине уже занимают 5432/5433 — этот контейнер по умолчанию слушает 5434
+# (переопределяется через POSTGRES_PORT в .env).
+# Все учётные данные (POSTGRES_DB/USER/PASSWORD/PORT) берутся из .env —
+# дефолты в environment: ниже используются только если .env отсутствует.
+services:
+  db:
+    build: ./docker/postgres
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-uniface}
+      POSTGRES_USER: ${POSTGRES_USER:-uniface}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-uniface_dev_only}
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pgaudit
+      - -c
+      - pgaudit.log=ddl,role,write
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - uniface_pgdata:/var/lib/postgresql/data
+
+volumes:
+  uniface_pgdata:

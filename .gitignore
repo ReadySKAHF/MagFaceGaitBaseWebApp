@@ -1,0 +1,27 @@
+.env
+.md
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+env/
+.venv/
+
+db.sqlite3
+db.sqlite3-journal
+staticfiles/
+media/
+
+models/*.pt
+models/*.pth
+models/mediapipe/*.tflite
+models/mediapipe/*.task
+
+# ── IDE / OS ──
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ── Logs / scratch ──
+*.log

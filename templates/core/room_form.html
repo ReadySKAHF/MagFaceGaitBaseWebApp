@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} – UniFace{% endblock %}
+{% block nav_rooms %}active{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">{{ title }}</h1>
+  <a href="{% url 'rooms_list' %}" class="btn btn-secondary">Назад</a>
+</div>
+
+<div class="form-card card">
+  <form method="post" id="room-form">
+    {% csrf_token %}
+    <div class="form-grid">
+      {% for field in form %}
+      <div class="form-group">
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<div class="field-hint">{{ field.help_text }}</div>{% endif %}
+        {% if field.errors %}<div class="field-error">{{ field.errors.0 }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Сохранить</button>
+    </div>
+  </form>
+</div>
+
+{% if room %}
+<div class="section-header">
+  <h2 class="section-title">Камеры комнаты ({{ room.cameras.count }})</h2>
+  <a href="{% url 'camera_add' %}" class="btn btn-secondary btn-sm">Добавить камеру</a>
+</div>
+<div class="card table-card">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Название</th>
+        <th>Режим</th>
+        <th>Статус</th>
+        <th>Действия</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for cam in room.cameras.all %}
+      <tr>
+        <td class="table-cell-title">{{ cam.name }}</td>
+        <td>{{ cam.get_mode_display }}</td>
+        <td>
+          {% if cam.is_active %}
+          <span class="badge badge-active">Активна</span>
+          {% else %}
+          <span class="badge badge-inactive">Неактивна</span>
+          {% endif %}
+        </td>
+        <td class="actions-cell">
+          <a href="{% url 'camera_edit' cam.pk %}" class="btn btn-secondary btn-sm">Изменить</a>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="4" class="empty-hint">В комнате пока нет камер</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

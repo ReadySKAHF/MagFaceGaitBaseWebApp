@@ -1,0 +1,39 @@
+# torch/torchvision: `pip install -r requirements.txt` installs the CPU-only
+# build from PyPI. For GPU (CUDA) inference — much faster MagFace embedding —
+# install a matching CUDA build instead, e.g.:
+#   pip install torch==2.12.1+cu126 torchvision==0.27.1+cu126 --index-url https://download.pytorch.org/whl/cu126
+# (pick the cuXXX tag matching your installed NVIDIA driver; see
+# https://download.pytorch.org/whl/torch/ for available tags). The app
+# auto-detects CUDA at runtime (Settings → "Устройство распознавания").
+Django>=4.2,<5.0
+channels>=4.0
+daphne>=4.0
+opencv-python>=4.8
+torch>=2.0
+torchvision>=0.15
+mediapipe>=0.10.30
+Pillow>=10.0
+numpy>=1.24
+scikit-learn>=1.3
+
+# БД: PostgreSQL + pgvector (см. docker-compose.yml — pgvector/pgvector:pg17
+# + pgaudit из PGDG apt, pgcrypto из contrib). psycopg3 — драйвер, pgvector —
+# Django VectorField/HnswIndex, python-dotenv — .env для DB-креденшлов
+# (никаких паролей в settings.py/коде).
+psycopg[binary]>=3.1
+pgvector>=0.3
+python-dotenv>=1.0
+
+# Анализ аффекта (FR-6/FR-14, core/affect_analysis.py): ViT-классификатор
+# эмоций с HuggingFace (веса скачиваются при первом запуске,
+# ~trpakov/vit-face-expression) + MediaPipe Face Landmarker (blendshapes —
+# AU-аналог; модель models/mediapipe/face_landmarker.task — скачать вручную:
+# https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task).
+# py-feat/OpenFace НЕ используются — py-feat тянет torchcodec, которому на
+# Windows без прав администратора не поставить системные FFmpeg-библиотеки
+# (см. docs/tz_compliance.md).
+transformers>=4.40
+
+# SR-11: шифрование резервных копий (core/management/commands/backup_db.py).
+# Уже приходит транзитивно через другие зависимости, но нужен напрямую.
+cryptography>=41.0

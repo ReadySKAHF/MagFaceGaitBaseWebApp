@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load authz_tags %}
+{% block title %}Комнаты – UniFace{% endblock %}
+{% block nav_rooms %}active{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Комнаты</h1>
+  {% if user|is_admin %}
+  <a href="{% url 'room_add' %}" class="btn btn-primary">Добавить</a>
+  {% endif %}
+</div>
+
+{% if rooms %}
+<div class="card table-card">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Название</th>
+        <th>Описание</th>
+        <th>Камер</th>
+        <th>Действия</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for room in rooms %}
+      <tr>
+        <td class="table-cell-title">{{ room.name }}</td>
+        <td>{{ room.description|default:'–' }}</td>
+        <td><span class="badge badge-count">{{ room.camera_count }}</span></td>
+        <td class="actions-cell">
+          <a href="{% url 'room_detail' room.pk %}" class="btn btn-secondary btn-sm">Смотреть</a>
+          {% if user|is_admin %}
+          <a href="{% url 'room_edit' room.pk %}" class="btn btn-secondary btn-sm">Изменить</a>
+          <form method="post" action="{% url 'room_delete' room.pk %}" style="display:inline" onsubmit="return confirm('Удалить «{{ room.name|escapejs }}» вместе со всеми её камерами?')">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger btn-sm">Удалить</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state">
+  {% if user|is_admin %}
+  <p>Нет ни одной комнаты. <a href="{% url 'room_add' %}">Добавить первую</a></p>
+  {% else %}
+  <p>Нет ни одной комнаты.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

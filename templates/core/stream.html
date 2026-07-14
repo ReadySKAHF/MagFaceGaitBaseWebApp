@@ -1,0 +1,257 @@
+{% extends "base.html" %}
+{% load authz_tags %}
+{% block title %}Трансляция: {{ camera.name }} – UniFace{% endblock %}
+{% block nav_cameras %}active{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">{{ camera.name }}</h1>
+  <div style="display:flex;gap:16px;align-items:center">
+    <label class="form-switch">
+      <input type="checkbox" id="toggle-rec" checked>
+      <span class="form-switch-track"><span class="form-switch-thumb"></span></span>
+      <span class="form-switch-label">Распознавание</span>
+    </label>
+    <a href="{% url 'cameras_list' %}" class="btn btn-secondary">Назад</a>
+  </div>
+</div>
+
+<div class="stream-layout">
+  <div class="stream-top">
+    <div class="card stream-card" style="position:relative">
+      <div id="stream-loader" class="stream-loader">Подключение к камере...</div>
+      <img id="stream-img" src="" alt="Видеопоток" class="stream-img" style="display:none">
+    </div>
+
+    <div class="access-panel" id="access-panel">
+      <div class="access-status" id="access-status">Ожидание</div>
+      <div class="access-name" id="access-name"></div>
+      <div class="access-meta" id="access-meta"></div>
+      <div class="access-pulse" id="access-pulse"></div>
+      <div class="access-time" id="access-time"></div>
+    </div>
+  </div>
+
+  <div class="modality-tables">
+    <div class="card modality-card modality-face">
+      <div class="modality-card-header">
+        <span>Лицо</span>
+        <span class="log-panel-indicator" id="log-indicator-face" style="margin-left:auto"></span>
+      </div>
+      <div class="modality-table-wrap">
+        <table class="data-table log-table">
+          <thead>
+            <tr>
+              <th>Время</th>
+              {% if user|is_admin %}<th>Снимок</th>{% endif %}
+              <th>Человек</th>
+              {% if user|is_admin %}<th>Факультет</th><th>Группа</th>{% endif %}
+              <th>Score</th>
+              <th>Решение</th>
+            </tr>
+          </thead>
+          <tbody id="log-body-face">
+            <tr><td colspan="{% if user|is_admin %}6{% else %}3{% endif %}" class="empty-hint">Загрузка...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card modality-card modality-gait">
+      <div class="modality-card-header">
+        <span>Походка</span>
+        <span class="log-panel-indicator" id="log-indicator-gait" style="margin-left:auto"></span>
+      </div>
+      <div class="modality-table-wrap">
+        <table class="data-table log-table">
+          <thead>
+            <tr>
+              <th>Время</th>
+              <th>Риск</th>
+              <th>Кинематика</th>
+              <th>Состояние</th>
+              <th>Опасность</th>
+            </tr>
+          </thead>
+          <tbody id="log-body-gait">
+            <tr><td colspan="5" class="empty-hint">Загрузка...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var IS_ADMIN_VIEWER = {{ user|is_admin|yesno:'true,false' }};
+
+(function () {
+  var recognize = true;
+  var toggle = document.getElementById('toggle-rec');
+  var img = document.getElementById('stream-img');
+  var loader = document.getElementById('stream-loader');
+  var baseUrl = '{% url "mjpeg_stream" camera.pk %}';
+
+  function startStream() {
+    loader.style.display = 'flex';
+    img.style.display = 'none';
+    img.src = '';
+    img.src = baseUrl + '?recognize=' + (recognize ? '1' : '0') + '&t=' + Date.now();
+  }
+
+  img.addEventListener('load', function () {
+    loader.style.display = 'none';
+    img.style.display = 'block';
+  });
+
+  img.addEventListener('error', function () {
+    loader.textContent = 'Ошибка подключения к камере';
+  });
+
+  toggle.addEventListener('change', function () {
+    recognize = toggle.checked;
+    startStream();
+  });
+
+  startStream();
+})();
+
+(function () {
+  var logUrl = '{% url "stream_log_ajax" camera.pk %}';
+  var tbodyFace = document.getElementById('log-body-face');
+  var tbodyGait = document.getElementById('log-body-gait');
+  var indicatorFace = document.getElementById('log-indicator-face');
+  var indicatorGait = document.getElementById('log-indicator-gait');
+
+  var accessPanel = document.getElementById('access-panel');
+  var accessStatus = document.getElementById('access-status');
+  var accessName = document.getElementById('access-name');
+  var accessMeta = document.getElementById('access-meta');
+  var accessPulse = document.getElementById('access-pulse');
+  var accessTime = document.getElementById('access-time');
+
+  var knownIds = new Set();
+  var resetTimer = null;
+
+  function renderPulse(log) {
+    if (log && log.pulse) {
+      var text = '❤ ' + log.pulse.bpm + ' уд/мин · ' + log.pulse.time;
+      if (log.pulse.stale) text += ' (устарело)';
+      accessPulse.textContent = text;
+      accessPulse.className = 'access-pulse' + (log.pulse.stale ? ' access-pulse-stale' : '');
+    } else {
+      accessPulse.textContent = '';
+      accessPulse.className = 'access-pulse';
+    }
+  }
+
+  function setAccessState(state, log) {
+    clearTimeout(resetTimer);
+    accessPanel.className = 'access-panel access-' + state;
+
+    if (state === 'danger') {
+      accessStatus.textContent = 'Опасное поведение!';
+      accessName.textContent = log.person || 'Неизвестный';
+      accessMeta.textContent = [log.faculty, log.group].filter(Boolean).join(' · ');
+      renderPulse(log);
+      accessTime.textContent = log.timestamp;
+      resetTimer = setTimeout(function () { setAccessState('waiting'); }, 10000);
+    } else if (state === 'granted') {
+      accessStatus.textContent = 'Доступ открыт';
+      accessName.textContent = log.person;
+      accessMeta.textContent = [log.faculty, log.group].filter(Boolean).join(' · ');
+      renderPulse(log);
+      accessTime.textContent = log.timestamp;
+      resetTimer = setTimeout(function () { setAccessState('waiting'); }, 8000);
+    } else if (state === 'denied') {
+      accessStatus.textContent = 'Доступ закрыт';
+      accessName.textContent = 'Неизвестный';
+      accessMeta.textContent = '';
+      renderPulse(null);
+      accessTime.textContent = log.timestamp;
+      resetTimer = setTimeout(function () { setAccessState('waiting'); }, 5000);
+    } else {
+      accessStatus.textContent = 'Ожидание';
+      accessName.textContent = '';
+      accessMeta.textContent = '';
+      renderPulse(null);
+      accessTime.textContent = '';
+    }
+  }
+
+  function fetchLog() {
+    fetch(logUrl)
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var logs = data.logs;
+        if (!logs.length) return;
+
+        var newRows = [];
+        logs.forEach(function (log) {
+          if (knownIds.has(log.id)) return;
+          knownIds.add(log.id);
+          newRows.push(log);
+        });
+
+        if (newRows.length > 0) {
+          newRows.reverse();
+          var latest = newRows[newRows.length - 1];
+          setAccessState(latest.is_dangerous ? 'danger' : (latest.known ? 'granted' : 'denied'), latest);
+
+          newRows.forEach(function (log) {
+            var decisionBadge = log.decision === 'допуск'
+              ? '<span class="badge badge-active">Допуск</span>'
+              : (log.decision === 'отказ' ? '<span class="badge badge-danger">Отказ</span>' : '–');
+            var faceRow = document.createElement('tr');
+            faceRow.className = 'log-row log-row-' + (log.known ? 'known' : 'unknown') + ' log-row-new';
+            faceRow.innerHTML =
+              '<td>' + log.timestamp + '</td>' +
+              (IS_ADMIN_VIEWER ? '<td>' + (log.snapshot ? '<img src="' + log.snapshot + '" class="log-thumb">' : '') + '</td>' : '') +
+              '<td>' + (log.person || '<span class="unknown-label">Неизвестный</span>') + '</td>' +
+              (IS_ADMIN_VIEWER ? '<td>' + (log.faculty || '') + '</td><td>' + (log.group || '') + '</td>' : '') +
+              '<td>' + log.score + '</td>' +
+              '<td>' + decisionBadge + '</td>';
+            tbodyFace.insertBefore(faceRow, tbodyFace.firstChild);
+            setTimeout(function () { faceRow.classList.remove('log-row-new'); }, 20);
+
+            var dangerBadge = log.is_dangerous
+              ? '<span class="badge badge-danger">Опасно (' + log.risk_score + ')</span>'
+              : '<span class="badge badge-active">Норма (' + log.risk_score + ')</span>';
+            var stateBadge = log.state_category === 'аномальное'
+              ? '<span class="badge badge-danger">Аномальное</span>'
+              : (log.state_category === 'норма' ? '<span class="badge badge-active">Норма</span>' : '–');
+            var kinematicScore = (log.pfs_components && typeof log.pfs_components.kinematic_score === 'number')
+              ? log.pfs_components.kinematic_score.toFixed(2) : '–';
+            var gaitRow = document.createElement('tr');
+            gaitRow.className = 'log-row log-row-' + (log.is_dangerous ? 'dangerous' : 'known') + ' log-row-new';
+            gaitRow.innerHTML =
+              '<td>' + log.timestamp + '</td>' +
+              '<td>' + log.risk_score + '</td>' +
+              '<td>' + kinematicScore + '</td>' +
+              '<td>' + stateBadge + '</td>' +
+              '<td>' + dangerBadge + '</td>';
+            tbodyGait.insertBefore(gaitRow, tbodyGait.firstChild);
+            setTimeout(function () { gaitRow.classList.remove('log-row-new'); }, 20);
+          });
+
+          [tbodyFace, tbodyGait].forEach(function (tb) {
+            var hint = tb.querySelector('.empty-hint');
+            if (hint) hint.closest('tr').remove();
+          });
+
+          [indicatorFace, indicatorGait].forEach(function (ind) {
+            ind.className = 'log-panel-indicator indicator-active';
+            setTimeout(function () { ind.className = 'log-panel-indicator'; }, 400);
+          });
+        }
+      })
+      .catch(function () {});
+  }
+
+  fetchLog();
+  setInterval(fetchLog, 2000);
+})();
+</script>
+{% endblock %}

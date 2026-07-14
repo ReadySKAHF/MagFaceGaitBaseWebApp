@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Люди – UniFace{% endblock %}
+{% block nav_persons %}active{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Люди</h1>
+  <a href="{% url 'person_add' %}" class="btn btn-primary">Добавить</a>
+</div>
+
+{% if persons %}
+<div class="cards-grid">
+  {% for person in persons %}
+  <div class="card person-card">
+    <div class="person-photo">
+      {% with photo=person.primary_photo %}
+      {% if photo %}
+      <img src="{{ photo.image.url }}" alt="{{ person.full_name }}">
+      {% if not person.has_face_embedding %}
+      <div class="photo-badge photo-badge-warn">Лицо не распознано</div>
+      {% endif %}
+      {% else %}
+      <div class="photo-placeholder">Нет фото</div>
+      {% endif %}
+      {% endwith %}
+    </div>
+    <div class="person-info">
+      <div class="person-name">{{ person.full_name }}</div>
+      {% if person.faculty %}<div class="person-meta">{{ person.faculty }}</div>{% endif %}
+      {% if person.group_number %}<div class="person-meta">Группа: {{ person.group_number }}</div>{% endif %}
+      <div class="person-meta secondary">{{ person.photo_count }} фото</div>
+    </div>
+    <div class="person-actions">
+      <a href="{% url 'person_edit' person.pk %}" class="btn btn-secondary btn-sm">Изменить</a>
+      <form method="post" action="{% url 'person_delete' person.pk %}" class="person-delete-form" onsubmit="return window.confirmPersonDelete(this, '{{ person.full_name|escapejs }}')">
+        {% csrf_token %}
+        <input type="hidden" name="reason" value="">
+        <button type="submit" class="btn btn-danger btn-sm">Удалить</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+  <p>Нет ни одного человека. <a href="{% url 'person_add' %}">Добавить первого</a></p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+window.confirmPersonDelete = function (form, fullName) {
+  var reason = window.prompt('Укажите причину удаления «' + fullName + '» (например: отзыв согласия на обработку):');
+  if (reason === null) return false;
+  form.querySelector('input[name="reason"]').value = reason.trim() || 'Причина не указана';
+  return true;
+};
+</script>
+{% endblock %}

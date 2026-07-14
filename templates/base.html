@@ -1,0 +1,101 @@
+{% load static authz_tags %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}UniFace{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'css/main.css' %}">
+</head>
+<body>
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <span>UniFace</span>
+  </div>
+  <nav class="sidebar-nav">
+    {% if user|is_admin %}
+    <a href="{% url 'persons_list' %}" class="nav-item {% block nav_persons %}{% endblock %}">Люди</a>
+    {% endif %}
+    <a href="{% url 'rooms_list' %}" class="nav-item {% block nav_rooms %}{% endblock %}">Комнаты</a>
+    {% if user|is_admin %}
+    <a href="{% url 'cameras_list' %}" class="nav-item {% block nav_cameras %}{% endblock %}">Камеры</a>
+    <a href="{% url 'devices_list' %}" class="nav-item {% block nav_devices %}{% endblock %}">Устройства</a>
+    {% endif %}
+    <a href="{% url 'log_list' %}" class="nav-item {% block nav_log %}{% endblock %}">История</a>
+    {% if user|is_admin %}
+    <a href="{% url 'audit_log_list' %}" class="nav-item {% block nav_audit_log %}{% endblock %}">Журнал ИБ</a>
+    <a href="{% url 'settings' %}" class="nav-item {% block nav_settings %}{% endblock %}">Настройки</a>
+    {% endif %}
+  </nav>
+  {% if user|is_admin %}
+  <div class="sidebar-stats">
+    <div class="stat-row">
+      <span class="stat-label">Люди</span>
+      <span class="stat-value">{{ total_persons }}</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Фото</span>
+      <span class="stat-value">{{ total_photos }}</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Камеры</span>
+      <span class="stat-value">{{ active_cameras }}</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Комнаты</span>
+      <span class="stat-value">{{ total_rooms }}</span>
+    </div>
+  </div>
+  {% endif %}
+  {% if user.is_authenticated %}
+  <div class="sidebar-user">
+    <div class="sidebar-user-name">{{ user.username }}</div>
+    <div class="sidebar-user-role">{% if user|is_admin %}Администратор{% else %}Аналитик{% endif %}</div>
+    <div class="sidebar-user-actions">
+      <a href="{% url 'password_change' %}">Сменить пароль</a>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="link-button">Выйти</button></form>
+    </div>
+  </div>
+  {% endif %}
+</aside>
+
+<main class="main-content">
+  <div id="toast-container"></div>
+
+  {% if messages %}
+  <script>
+  window.__initMessages = [
+    {% for m in messages %}
+    { text: "{{ m|escapejs }}", type: "{{ m.tags }}" }{% if not forloop.last %},{% endif %}
+    {% endfor %}
+  ];
+  </script>
+  {% endif %}
+
+  {% block content %}{% endblock %}
+</main>
+
+
+<script>
+(function() {
+  function showToast(text, type) {
+    var c = document.getElementById('toast-container');
+    var t = document.createElement('div');
+    t.className = 'toast toast-' + (type || 'success');
+    t.textContent = text;
+    c.appendChild(t);
+    setTimeout(function() { t.classList.add('toast-visible'); }, 10);
+    setTimeout(function() {
+      t.classList.remove('toast-visible');
+      setTimeout(function() { t.remove(); }, 260);
+    }, 3500);
+  }
+  window.showToast = showToast;
+  if (window.__initMessages) {
+    window.__initMessages.forEach(function(m) { showToast(m.text, m.type); });
+  }
+})();
+</script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

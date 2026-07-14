@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Журнал событий – UniFace{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Журнал событий ИБ</h1>
+</div>
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Время</th>
+      <th>Событие</th>
+      <th>Источник</th>
+      <th>Учётная запись</th>
+      <th>IP</th>
+      <th>Описание</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for entry in page %}
+    <tr class="log-row">
+      <td>{{ entry.occurred_at|date:"d.m.Y H:i:s" }}</td>
+      <td>{{ entry.get_event_type_display }}</td>
+      <td>{{ entry.source }}</td>
+      <td>{{ entry.actor|default:'–' }}</td>
+      <td>{{ entry.source_ip|default:'–' }}</td>
+      <td>{{ entry.description }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="6" class="empty-hint">Событий пока нет</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if page.has_other_pages %}
+<div class="pagination">
+  {% if page.has_previous %}
+  <a href="?page={{ page.previous_page_number }}" class="btn btn-secondary btn-sm">Назад</a>
+  {% endif %}
+  <span class="page-info">Стр. {{ page.number }} из {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}
+  <a href="?page={{ page.next_page_number }}" class="btn btn-secondary btn-sm">Вперёд</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

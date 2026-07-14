@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} – UniFace{% endblock %}
+{% block nav_devices %}active{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">{{ title }}</h1>
+  <a href="{% url 'devices_list' %}" class="btn btn-secondary">Назад</a>
+</div>
+
+<div class="form-card card">
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-grid">
+      {% for field in form %}
+      {% if field.field.widget.input_type == 'checkbox' %}
+      <div class="form-group form-group-switch">
+        <label class="form-switch" for="{{ field.id_for_label }}">
+          {{ field }}
+          <span class="form-switch-track"><span class="form-switch-thumb"></span></span>
+          <span class="form-switch-label">{{ field.label }}</span>
+        </label>
+        {% if field.help_text %}<div class="field-hint">{{ field.help_text }}</div>{% endif %}
+        {% if field.errors %}<div class="field-error">{{ field.errors.0 }}</div>{% endif %}
+      </div>
+      {% else %}
+      <div class="form-group">
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<div class="field-hint">{{ field.help_text }}</div>{% endif %}
+        {% if field.errors %}<div class="field-error">{{ field.errors.0 }}</div>{% endif %}
+      </div>
+      {% endif %}
+      {% endfor %}
+
+      {% if device %}
+      <div class="form-group form-group-full">
+        <label class="form-label">Токен</label>
+        <input type="text" class="form-input" value="{{ device.token }}" readonly onclick="this.select()">
+        <div class="field-hint">Заголовок <code>Authorization: Bearer &lt;токен&gt;</code> в автоматизации Shortcuts. Если токен скомпрометирован – удалите устройство и создайте новое, старый токен сразу перестанет работать.</div>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Сохранить</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
